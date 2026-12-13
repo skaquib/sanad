@@ -1,21 +1,18 @@
-import { getTranslations, setRequestLocale } from "next-intl/server";
-import { KpiCards } from "@/components/KpiCards";
-import { serverApi } from "@/lib/api/server";
+import { setRequestLocale } from "next-intl/server";
+import { Dashboard } from "@/components/Dashboard";
 import { unwrap } from "@/lib/api/errors";
+import { serverApi } from "@/lib/api/server";
 
 export default async function DashboardPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations("dashboard");
 
-  // Rendered on the server: the first paint already has real numbers (no loading spinner).
+  // Both calls in parallel on the server: first paint already has real numbers and the chart.
   const api = await serverApi(locale);
-  const summary = unwrap(await api.GET("/api/v1/analytics/summary"));
+  const [summary, trend] = await Promise.all([
+    api.GET("/api/v1/analytics/summary").then(unwrap),
+    api.GET("/api/v1/analytics/trend", { params: { query: { days: 30 } } }).then(unwrap),
+  ]);
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">{t("title")}</h1>
-      <KpiCards summary={summary} locale={locale} />
-    </div>
-  );
+  return <Dashboard initialSummary={summary} initialTrend={trend} />;
 }
