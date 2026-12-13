@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Build context = repo root (pnpm workspace):  docker build -f apps/web/Dockerfile .
 
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 
@@ -19,7 +19,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @sanad/web build
 
 # Runtime: only the standalone server output, no source, no dev dependencies.
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN addgroup -S -g 10001 sanad && adduser -S -u 10001 -G sanad sanad
