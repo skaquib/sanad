@@ -4,6 +4,7 @@ import { NEXT_STATUSES } from "./workflow";
 
 const valid = {
   title: "Broken streetlight",
+  description: "",
   category: "maintenance" as const,
   priority: "high" as const,
   requester_name: "Fatima",

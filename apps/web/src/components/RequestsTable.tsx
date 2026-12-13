@@ -44,7 +44,7 @@ export function RequestsTable() {
               <tr key={r.id} className="border-t border-line/30">
                 <td className="px-3 py-2 font-mono">
                   <Link href={`/requests/${r.id}`} className="text-brand-700 underline-offset-2 hover:underline">
-                    {r.reference}
+                    <bdi>{r.reference}</bdi>
                   </Link>
                 </td>
                 <td className="px-3 py-2">{r.title}</td>

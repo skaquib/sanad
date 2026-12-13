@@ -1,0 +1,122 @@
+{
+  "app": {
+    "name": "سند",
+    "tagline": "طلبات الخدمة وتحليلات مستوى الخدمة",
+    "skipToContent": "انتقل إلى المحتوى الرئيسي",
+    "language": "اللغة",
+    "switchTo": "English",
+    "signIn": "تسجيل الدخول",
+    "signOut": "تسجيل الخروج",
+    "signInPrompt": "سجّل الدخول باستخدام حساب جهتك للمتابعة.",
+    "devMode": "وضع التطوير المحلي: المصادقة معطّلة"
+  },
+  "nav": {
+    "label": "الرئيسية",
+    "dashboard": "لوحة المعلومات",
+    "requests": "الطلبات",
+    "newRequest": "طلب جديد"
+  },
+  "dashboard": {
+    "title": "لوحة اتفاقيات مستوى الخدمة",
+    "openRequests": "الطلبات المفتوحة",
+    "breached": "تجاوزت المهلة",
+    "atRisk": "معرّضة للتأخير (خلال 4 ساعات)",
+    "avgResolution": "متوسط وقت الإنجاز",
+    "hours": "{value} ساعة",
+    "noData": "لا توجد بيانات كافية",
+    "byPriority": "المفتوحة حسب الأولوية",
+    "trendTitle": "آخر 30 يومًا",
+    "trendDescription": "عدد الطلبات المُنشأة والمُنجزة والمتجاوزة للمهلة يوميًا",
+    "live": "النشاط المباشر",
+    "liveEmpty": "بانتظار النشاط…",
+    "liveConnected": "التحديث المباشر يعمل",
+    "liveReconnecting": "جارٍ إعادة الاتصال…",
+    "updatedAt": "آخر تحديث {time}"
+  },
+  "chart": {
+    "created": "مُنشأة",
+    "resolved": "مُنجزة",
+    "breached": "متجاوزة",
+    "tableFallback": "عرض البيانات كجدول"
+  },
+  "requests": {
+    "title": "طلبات الخدمة",
+    "search": "ابحث بالرقم المرجعي أو العنوان",
+    "filterStatus": "الحالة",
+    "filterPriority": "الأولوية",
+    "all": "الكل",
+    "loadMore": "تحميل المزيد",
+    "loading": "جارٍ تحميل الطلبات…",
+    "empty": "لا توجد طلبات مطابقة لهذه المرشحات.",
+    "count": "{count, plural, zero {لا توجد طلبات} one {طلب واحد} two {طلبان} few {# طلبات} many {# طلبًا} other {# طلب}} محمّلة",
+    "columns": {
+      "reference": "الرقم المرجعي",
+      "title": "العنوان",
+      "status": "الحالة",
+      "priority": "الأولوية",
+      "due": "موعد الاستحقاق",
+      "created": "تاريخ الإنشاء"
+    },
+    "breachedBadge": "متجاوز"
+  },
+  "create": {
+    "title": "طلب خدمة جديد",
+    "fieldTitle": "العنوان",
+    "fieldTitleHint": "ملخص قصير، 3 أحرف على الأقل.",
+    "fieldDescription": "الوصف",
+    "fieldCategory": "الفئة",
+    "fieldPriority": "الأولوية",
+    "fieldName": "الاسم",
+    "fieldEmail": "البريد الإلكتروني",
+    "submit": "إرسال الطلب",
+    "success": "تم إنشاء الطلب {reference}.",
+    "errorSummary": "{count, plural, one {يرجى تصحيح خطأ واحد أدناه.} two {يرجى تصحيح خطأين أدناه.} few {يرجى تصحيح # أخطاء أدناه.} many {يرجى تصحيح # خطأً أدناه.} other {يرجى تصحيح # خطأ أدناه.}}",
+    "required": "هذا الحقل مطلوب.",
+    "tooShort": "يجب ألا يقل عن {min} أحرف.",
+    "invalidEmail": "أدخل بريدًا إلكترونيًا صحيحًا."
+  },
+  "detail": {
+    "back": "العودة إلى الطلبات",
+    "timeline": "السجل الزمني",
+    "actions": "الإجراءات",
+    "moveTo": "نقل إلى: {status}",
+    "conflict": "قام شخص آخر بتعديل هذا الطلب. تم تحميل أحدث نسخة.",
+    "fields": {
+      "category": "الفئة",
+      "priority": "الأولوية",
+      "status": "الحالة",
+      "requester": "مقدّم الطلب",
+      "assignee": "المسؤول",
+      "due": "موعد الاستحقاق",
+      "description": "الوصف"
+    },
+    "unassigned": "غير مُسند"
+  },
+  "status": {
+    "new": "جديد",
+    "assigned": "مُسند",
+    "in_progress": "قيد التنفيذ",
+    "on_hold": "معلّق",
+    "resolved": "تم الحل",
+    "closed": "مغلق",
+    "cancelled": "ملغى"
+  },
+  "priority": {
+    "low": "منخفضة",
+    "medium": "متوسطة",
+    "high": "عالية",
+    "critical": "حرجة"
+  },
+  "category": {
+    "permit": "تصريح",
+    "complaint": "شكوى",
+    "maintenance": "صيانة",
+    "inquiry": "استفسار"
+  },
+  "errors": {
+    "generic": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
+    "reference": "المرجع: {id}",
+    "notFound": "هذه الصفحة غير موجودة.",
+    "forbidden": "ليست لديك صلاحية للقيام بذلك."
+  }
+}

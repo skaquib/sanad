@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { signOut } from "@/auth";
 import { Link } from "@/i18n/navigation";
 import { isDevAuth } from "@/lib/server-auth";
+import { LocaleSwitcher } from "./LocaleSwitcher";
 import { NavLink } from "./NavLink";
 
 export async function AppShell({ locale, children }: { locale: string; children: ReactNode }) {
@@ -30,6 +31,7 @@ export async function AppShell({ locale, children }: { locale: string; children:
               <li><NavLink href="/requests/new">{t("nav.newRequest")}</NavLink></li>
             </ul>
           </nav>
+          <LocaleSwitcher />
           {dev ? (
             <span className="rounded bg-warning-50 px-2 py-1 text-xs text-warning-800">{t("app.devMode")}</span>
           ) : (

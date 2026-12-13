@@ -35,7 +35,12 @@ export default async function RequestDetailPage({
     [t("detail.fields.status"), <StatusBadge key="s" status={request.status} />],
     [t("detail.fields.priority"), <PriorityBadge key="p" priority={request.priority} />],
     [t("detail.fields.category"), t(`category.${request.category}`)],
-    [t("detail.fields.requester"), `${request.requester_name} (${request.requester_email})`],
+    [
+      t("detail.fields.requester"),
+      <span key="r">
+        {request.requester_name} (<bdi dir="ltr">{request.requester_email}</bdi>)
+      </span>,
+    ],
     [t("detail.fields.assignee"), request.assignee_id ?? t("detail.unassigned")],
     [t("detail.fields.due"), formatDateTime(request.sla_due_at, locale)],
   ];
@@ -46,7 +51,9 @@ export default async function RequestDetailPage({
         <span aria-hidden="true" className="inline-block rtl:rotate-180">←</span> {t("detail.back")}
       </Link>
       <header>
-        <p className="font-mono text-sm text-ink-muted">{request.reference}</p>
+        <p className="font-mono text-sm text-ink-muted" dir="ltr">
+          <bdi>{request.reference}</bdi>
+        </p>
         <h1 className="text-2xl font-bold">{request.title}</h1>
       </header>
 
