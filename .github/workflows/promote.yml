@@ -23,7 +23,7 @@ jobs:
   promote:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the images exist in the registry
         run: |
           for c in api worker web; do
