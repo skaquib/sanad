@@ -11,8 +11,11 @@ import structlog
 
 
 def configure_logging(level: str = "INFO", json: bool = True) -> None:
+    from app.core.telemetry import add_trace_context
+
     shared: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,  # adds request_id etc. bound per request
+        add_trace_context,  # adds trace_id/span_id when tracing is on
         structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),

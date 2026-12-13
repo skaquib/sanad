@@ -1,0 +1,77 @@
+# Alert rules. Every alert has: a severity, a human summary, and a runbook link.
+# Page (wake someone up) only for user-facing SLO burn; everything else is a ticket.
+groups:
+  - name: sanad-slo
+    rules:
+      # --- Recording rules: precompute SLIs (cheap to query on dashboards) ---
+      - record: sanad:api_error_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{job="sanad-api",status=~"5.."}[5m]))
+          / sum(rate(http_requests_total{job="sanad-api"}[5m]))
+      - record: sanad:api_error_ratio:rate1h
+        expr: |
+          sum(rate(http_requests_total{job="sanad-api",status=~"5.."}[1h]))
+          / sum(rate(http_requests_total{job="sanad-api"}[1h]))
+      - record: sanad:api_error_ratio:rate6h
+        expr: |
+          sum(rate(http_requests_total{job="sanad-api",status=~"5.."}[6h]))
+          / sum(rate(http_requests_total{job="sanad-api"}[6h]))
+
+      # --- Multi-window burn-rate alerts (Google SRE workbook) for a 99.9% SLO ---
+      # Error budget = 0.1%. Burn rate 14.4 = whole month's budget gone in ~2 days.
+      - alert: SanadApiErrorBudgetFastBurn
+        expr: sanad:api_error_ratio:rate1h > (14.4 * 0.001) and sanad:api_error_ratio:rate5m > (14.4 * 0.001)
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "API is burning its error budget fast ({{ $value | humanizePercentage }} errors)"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/api-high-error-rate.md"
+      - alert: SanadApiErrorBudgetSlowBurn
+        expr: sanad:api_error_ratio:rate6h > (6 * 0.001)
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "API error budget burning steadily over 6h"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/api-high-error-rate.md"
+
+      - alert: SanadApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="sanad-api"}[10m]))) > 0.3
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "API p95 latency above 300 ms SLO ({{ $value | humanizeDuration }})"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/api-high-latency.md"
+
+  - name: sanad-async
+    rules:
+      - alert: SanadOutboxLagging
+        expr: sanad_outbox_oldest_unpublished_age_seconds > 60
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "Events are not being published (oldest outbox row {{ $value | humanizeDuration }} old)"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/outbox-lag.md"
+      - alert: SanadDeadLetterQueueNotEmpty
+        expr: rabbitmq_queue_messages{queue="sanad.dlq"} > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} message(s) in the dead-letter queue"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/dead-letter-queue.md"
+      - alert: SanadWorkerDown
+        expr: up{job="sanad-worker"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "Worker is not being scraped (down or crash-looping)"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/outbox-lag.md"
+
+  - name: sanad-business
+    rules:
+      - alert: SanadSlaBreachSpike
+        expr: increase(sanad_sla_breaches_detected_total[30m]) > 20
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} SLA breaches in 30 min: operations team may be under-staffed"
+          runbook_url: "https://github.com/your-org/sanad/blob/main/docs/runbooks/sla-breach-spike.md"

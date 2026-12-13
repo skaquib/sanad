@@ -12,8 +12,11 @@ help: ## Show this help
 up: ## Start local dependencies (Postgres, ...)
 	$(COMPOSE) up -d --wait
 
+up-obs: ## Start dependencies + Prometheus, Grafana (:3001), Tempo, Loki, OTel collector
+	$(COMPOSE) --profile observability up -d
+
 down: ## Stop local dependencies
-	$(COMPOSE) down
+	$(COMPOSE) --profile observability down
 
 reset: ## Stop dependencies AND delete their data
 	$(COMPOSE) down -v
@@ -58,4 +61,4 @@ test: test-api test-worker test-web ## All fast tests
 lint-api: ## Backend lint + type-check
 	cd $(API) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
 
-.PHONY: help up down reset install migrate api web gen-api test-web worker test-api test-worker test-integration e2e test lint-api
+.PHONY: help up up-obs down reset install migrate api web gen-api test-web worker test-api test-worker test-integration e2e test lint-api

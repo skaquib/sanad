@@ -19,10 +19,12 @@ from app.core.cache import RedisCache
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.metrics import MetricsMiddleware, metrics_endpoint
 from app.core.middleware import RequestContextMiddleware
 from app.core.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 from app.core.security import JWTVerifier
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.telemetry import setup_tracing
 from app.db.session import create_engine, create_session_factory
 
 log = structlog.get_logger(__name__)
@@ -37,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_engine(settings)
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
+        setup_tracing(app, engine, settings)
         app.state.jwt_verifier = JWTVerifier(settings)
         redis = Redis.from_url(settings.redis_url, decode_responses=True)
         app.state.redis = redis
@@ -73,9 +76,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.environment != "local")
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(MetricsMiddleware)
     register_exception_handlers(app)
 
     app.include_router(health.router)
+    # Scraped by Prometheus inside the cluster; the ingress does not expose it publicly.
+    app.add_route("/metrics", metrics_endpoint, include_in_schema=False)
     # Every business endpoint is authenticated (via the principal) and rate limited.
     protected = [Depends(enforce_rate_limit)]
     app.include_router(requests.router, dependencies=protected)

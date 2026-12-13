@@ -14,6 +14,8 @@ from app.models import OutboxMessage, ServiceRequest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from sanad_worker.metrics import SLA_BREACHES
+
 log = structlog.get_logger(__name__)
 
 
@@ -63,6 +65,7 @@ class SlaMonitor:
                     )
                 )
         if rows:
+            SLA_BREACHES.inc(len(rows))
             log.warning("sla_breaches_detected", count=len(rows))
         return len(rows)
 

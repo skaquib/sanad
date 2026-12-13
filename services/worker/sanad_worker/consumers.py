@@ -16,6 +16,8 @@ from redis.asyncio import Redis
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from sanad_worker.metrics import MESSAGES_PROCESSED
+
 log = structlog.get_logger(__name__)
 
 Handler = Callable[[dict[str, Any]], Awaitable[None]]
@@ -95,13 +97,19 @@ def make_consumer(
         async with message.process(requeue=False):
             structlog.contextvars.bind_contextvars(message_id=message.message_id, consumer=name)
             payload = json.loads(message.body)
-            async with session_factory() as session, session.begin():
-                await process_once(
-                    SqlDedupeStore(session),
-                    uuid.UUID(str(message.message_id)),
-                    name,
-                    payload,
-                    handler,
-                )
+            try:
+                async with session_factory() as session, session.begin():
+                    ran = await process_once(
+                        SqlDedupeStore(session),
+                        uuid.UUID(str(message.message_id)),
+                        name,
+                        payload,
+                        handler,
+                    )
+            except Exception:
+                MESSAGES_PROCESSED.labels(name, "failed").inc()
+                log.exception("message_failed_dead_lettered")
+                raise  # message.process() rejects it → dead-letter queue
+            MESSAGES_PROCESSED.labels(name, "ok" if ran else "duplicate").inc()
 
     return on_message

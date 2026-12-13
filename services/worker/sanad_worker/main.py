@@ -11,6 +11,7 @@ import aio_pika
 import structlog
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
+from prometheus_client import start_http_server
 from redis.asyncio import Redis
 
 from sanad_worker.config import get_worker_settings
@@ -62,6 +63,7 @@ async def main() -> None:
         loop.add_signal_handler(sig, stop.set)
 
     health = await health_server(settings.health_port)
+    start_http_server(settings.metrics_port)  # /metrics for Prometheus
     relay = OutboxRelay(
         session_factory, exchange, settings.relay_batch_size, settings.relay_poll_seconds
     )

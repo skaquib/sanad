@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Locally the api/worker run on your machine, so Prometheus (in Docker) reaches the host.
+  - job_name: sanad-api
+    static_configs: [{ targets: ["host.docker.internal:8000"] }]
+  - job_name: sanad-worker
+    static_configs: [{ targets: ["host.docker.internal:9100"] }]
+  - job_name: rabbitmq
+    static_configs: [{ targets: ["rabbitmq:15692"] }]

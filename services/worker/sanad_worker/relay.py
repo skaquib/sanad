@@ -12,8 +12,10 @@ import aio_pika
 import structlog
 from aio_pika.abc import AbstractExchange
 from app.models import OutboxMessage
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from sanad_worker.metrics import OUTBOX_LAG_SECONDS, OUTBOX_PUBLISH_FAILURES, OUTBOX_PUBLISHED
 
 log = structlog.get_logger(__name__)
 
@@ -60,15 +62,27 @@ class OutboxRelay:
                     # only after the broker has accepted the message.
                     msg.published_at = datetime.now(UTC)
                     published += 1
+                    OUTBOX_PUBLISHED.inc()
                 except Exception:
                     msg.attempts += 1
+                    OUTBOX_PUBLISH_FAILURES.inc()
                     log.exception("outbox_publish_failed", message_id=str(msg.id))
                     break  # keep per-aggregate order: stop this batch, retry next poll
             # Commit marks published rows. If we crash before commit, they're re-sent:
             # at-least-once delivery, which is why consumers must be idempotent.
         if published:
             log.info("outbox_published", count=published)
+        await self._record_lag()
         return published
+
+    async def _record_lag(self) -> None:
+        async with self.session_factory() as session:
+            oldest = await session.scalar(
+                select(func.min(OutboxMessage.created_at)).where(
+                    OutboxMessage.published_at.is_(None)
+                )
+            )
+        OUTBOX_LAG_SECONDS.set((datetime.now(UTC) - oldest).total_seconds() if oldest else 0)
 
     async def run(self, stop: asyncio.Event) -> None:
         log.info("relay_started")

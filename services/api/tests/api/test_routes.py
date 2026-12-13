@@ -122,3 +122,12 @@ async def test_missing_token_is_401_in_oidc_mode(harness):
         resp = await c.get("/api/v1/requests")
     assert resp.status_code == 401
     assert resp.headers["www-authenticate"] == "Bearer"
+
+
+async def test_metrics_use_route_templates_not_raw_ids(client):
+    rid = (await client.post("/api/v1/requests", json=BODY)).json()["id"]
+    await client.get(f"/api/v1/requests/{rid}")
+    text = (await client.get("/metrics")).text
+    assert 'route="/api/v1/requests/{request_id}"' in text
+    assert rid not in text  # a raw id as a label would explode metric cardinality
+    assert "sanad_requests_created_total" in text

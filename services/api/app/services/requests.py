@@ -7,6 +7,7 @@ from typing import Any
 import structlog
 
 from app.core.errors import IdempotencyKeyReuseError, NotFoundError, VersionConflictError
+from app.core.metrics import REQUESTS_CREATED, STATUS_TRANSITIONS
 from app.core.security import Principal
 from app.domain.enums import Role, Status
 from app.domain.sla import compute_due_at
@@ -40,6 +41,7 @@ class RequestService:
     async def create(self, principal: Principal, data: ServiceRequestCreate) -> ServiceRequest:
         request = await self._stage_create(principal, data)
         await self.uow.commit()
+        REQUESTS_CREATED.labels(request.priority).inc()
         log.info("request_created", request_id=str(request.id), reference=request.reference)
         return request
 
@@ -72,6 +74,7 @@ class RequestService:
             )
         )
         await self.uow.commit()  # request + audit event + outbox + idempotency key: one commit
+        REQUESTS_CREATED.labels(request.priority).inc()
         return body, False
 
     async def update(
@@ -124,6 +127,7 @@ class RequestService:
         )
         await self._publish(request, "request.status_changed", now)
         await self.uow.commit()
+        STATUS_TRANSITIONS.labels(data.to_status).inc()
         log.info(
             "request_transitioned", request_id=str(request.id), frm=previous, to=data.to_status
         )

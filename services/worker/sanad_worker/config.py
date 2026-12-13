@@ -13,6 +13,7 @@ class WorkerSettings(Settings):
     sla_check_seconds: float = Field(default=60.0, gt=0)
     prefetch_count: int = Field(default=20, ge=1)
     health_port: int = 8001
+    metrics_port: int = 9100
 
 
 @lru_cache
