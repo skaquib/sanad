@@ -1,0 +1,8 @@
+# Who must review changes in each area. GitHub auto-requests these reviewers on PRs.
+# Replace @your-github-username with real users or teams (e.g. @org/backend-team).
+*                 @your-github-username
+/services/        @your-github-username
+/apps/web/        @your-github-username
+/packages/ui/     @your-github-username
+/infra/           @your-github-username
+/docs/adr/        @your-github-username

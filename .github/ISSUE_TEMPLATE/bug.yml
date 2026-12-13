@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is broken
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened vs what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: dropdown
+    id: env
+    attributes:
+      label: Environment
+      options: [local, staging, production SaaS, on-prem customer]
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: SEV1 = outage, SEV2 = major feature broken, SEV3 = minor, SEV4 = cosmetic
+      options: [SEV1, SEV2, SEV3, SEV4]
+  - type: input
+    id: trace
+    attributes:
+      label: Request ID / trace ID (from the X-Request-ID header or logs)

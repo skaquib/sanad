@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+**/.next
+**/node_modules
+**/dist
+services/
+infra/helm/**/templates/
+apps/web/src/lib/api/schema.d.ts

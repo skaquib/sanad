@@ -1,0 +1,6 @@
+# Force LF line endings in the repo, even when someone commits from Windows.
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
