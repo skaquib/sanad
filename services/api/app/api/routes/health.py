@@ -15,12 +15,14 @@ from app.schemas.common import Health
 router = APIRouter(tags=["health"])
 
 
-@router.get("/healthz", response_model=Health)
+@router.get("/healthz", response_model=Health, operation_id="healthz")
 async def healthz() -> Health:
     return Health(status="ok")
 
 
-@router.get("/readyz", response_model=Health, responses={503: {"model": Health}})
+@router.get(
+    "/readyz", response_model=Health, responses={503: {"model": Health}}, operation_id="readyz"
+)
 async def readyz(request: Request) -> Health | JSONResponse:
     checks: dict[str, str] = {}
     try:
