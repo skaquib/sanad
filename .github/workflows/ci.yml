@@ -1,0 +1,200 @@
+# CI: runs on every pull request and every push to main.
+# A PR can only merge when all required jobs are green (set in branch protection rules).
+#
+# Company practice: pin third-party actions to a full commit SHA (not a tag) so a compromised
+# tag can't inject code. Tags are used here for readability; Dependabot keeps them current.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true # a new push to the same PR cancels the old run
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  # ---------------------------------------------------------------- what changed?
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      web: ${{ steps.filter.outputs.web }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend: ["services/**", "contract/**"]
+            web: ["apps/**", "packages/**", "contract/**", "pnpm-lock.yaml"]
+            infra: ["infra/**"]
+
+  # ---------------------------------------------------------------- secrets
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------- backend
+  api:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - name: Lint and format
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type-check
+        run: uv run mypy app
+      - name: Unit, API and contract tests (with coverage)
+        run: uv run pytest -m "not integration" --junitxml=junit.xml
+      - name: Integration tests (Testcontainers, real Postgres)
+        run: uv run pytest -m integration
+      - name: Dependency vulnerability audit
+        run: uvx pip-audit --strict --progress-spinner off -r <(uv export --frozen --no-dev --no-hashes)
+        shell: bash
+
+  worker:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/worker } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy sanad_worker
+      - run: uv run pytest
+
+  # ---------------------------------------------------------------- frontend
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Generated API types are up to date with the contract
+        run: pnpm --filter @sanad/web gen:api && git diff --exit-code apps/web/src/lib/api/schema.d.ts
+      - run: pnpm -r lint
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+      - name: Production build
+        run: pnpm --filter @sanad/web build
+        env: { AUTH_SECRET: ci-build-only, NEXT_TELEMETRY_DISABLED: "1" }
+      - run: pnpm audit --prod --audit-level high
+
+  # ---------------------------------------------------------------- end-to-end
+  e2e:
+    needs: [api, web]
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SANAD_ENVIRONMENT: staging
+      SANAD_AUTH_MODE: oidc
+      SANAD_LOG_JSON: "true"
+      AUTH_SECRET: ci-e2e-secret-not-real-xxxxxxxxxxxxxxxx
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ID: sanad-web
+      AUTH_KEYCLOAK_SECRET: sanad-web-local-secret-change-me
+      AUTH_KEYCLOAK_ISSUER: http://localhost:8080/realms/sanad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Start dependencies (Postgres, Redis, RabbitMQ, Keycloak)
+        run: docker compose -f infra/docker/compose.yaml up -d --wait
+      - name: Install and migrate
+        run: |
+          pnpm install --frozen-lockfile
+          (cd services/api && uv sync --frozen && uv run alembic upgrade head)
+          (cd services/worker && uv sync --frozen)
+      - name: Start api, worker, web
+        run: |
+          (cd services/api && nohup uv run uvicorn app.main:app --port 8000 > /tmp/api.log 2>&1 &)
+          (cd services/worker && nohup uv run python -m sanad_worker.main > /tmp/worker.log 2>&1 &)
+          pnpm --filter @sanad/web build
+          (cd apps/web && nohup pnpm start > /tmp/web.log 2>&1 &)
+          npx wait-on -t 120000 http://localhost:8000/readyz http://localhost:3000/en/signin
+      - run: pnpm --filter @sanad/web exec playwright install --with-deps chromium
+      - name: Playwright (journeys + axe WCAG 2.1 AA in EN and AR)
+        run: pnpm --filter @sanad/web test:e2e
+        env: { E2E_USERNAME: agent1, E2E_PASSWORD: agent1pass }
+      - name: Upload report and logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/web/playwright-report
+            /tmp/*.log
+
+  # ---------------------------------------------------------------- images
+  images:
+    needs: [api, worker, web]
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless signing with cosign (OIDC)
+    strategy:
+      matrix:
+        include:
+          - { name: api, context: services/api, file: services/api/Dockerfile }
+          - { name: worker, context: services, file: services/worker/Dockerfile }
+          - { name: web, context: ., file: apps/web/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (load locally for scanning)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          load: true
+          tags: ${{ env.REGISTRY }}/sanad-${{ matrix.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Scan image for vulnerabilities (fail on CRITICAL with a fix available)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/sanad-${{ matrix.name }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push (main branch only)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker push ${{ env.REGISTRY }}/sanad-${{ matrix.name }}:${{ github.sha }}
+      - name: Sign image (supply-chain integrity)
+        if: github.ref == 'refs/heads/main'
+        uses: sigstore/cosign-installer@v3
+      - if: github.ref == 'refs/heads/main'
+        run: cosign sign --yes ${{ env.REGISTRY }}/sanad-${{ matrix.name }}:${{ github.sha }}

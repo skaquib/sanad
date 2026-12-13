@@ -38,3 +38,4 @@ infra/airgap/dist/
 Thumbs.db
 .idea/
 *.log
+e2e/.auth/

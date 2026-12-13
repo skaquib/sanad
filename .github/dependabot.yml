@@ -1,0 +1,20 @@
+# Weekly dependency update PRs. CI must pass before merge, like any other change.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: uv
+    directory: /services/api
+    schedule: { interval: weekly, day: sunday }
+  - package-ecosystem: uv
+    directory: /services/worker
+    schedule: { interval: weekly, day: sunday }
+  - package-ecosystem: docker
+    directories: [/services/api, /services/worker, /apps/web]
+    schedule: { interval: weekly, day: sunday }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: sunday }
