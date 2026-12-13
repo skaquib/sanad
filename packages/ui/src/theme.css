@@ -1,0 +1,48 @@
+/*
+ * Design tokens (Tailwind v4 @theme). Every colour pair used for text meets WCAG 2.1 AA
+ * contrast (4.5:1 for body text, 3:1 for large text and UI borders) on its background.
+ * Change the brand here once; every app and component picks it up.
+ */
+@theme {
+  --font-sans: "Segoe UI", "Noto Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+
+  --color-brand-50: #eef6f4;
+  --color-brand-100: #d5eae5;
+  --color-brand-600: #0b6b5a; /* 6.3:1 on white */
+  --color-brand-700: #08574a;
+  --color-brand-800: #06443a;
+
+  --color-ink: #1b1f24; /* body text, 15.9:1 on white */
+  --color-ink-muted: #4b5563; /* secondary text, 7.6:1 on white */
+  --color-line: #8a94a3; /* borders/inputs, 3.2:1 on white (UI component contrast) */
+  --color-surface: #ffffff;
+  --color-canvas: #f5f7f8;
+
+  --color-danger-50: #fdecec;
+  --color-danger-700: #a61b1b; /* 6.9:1 on white */
+  --color-warning-50: #fff6e0;
+  --color-warning-800: #7a4a00; /* 7.5:1 on warning-50 */
+  --color-success-50: #e8f6ec;
+  --color-success-800: #1d5e2e;
+  --color-info-50: #e8f0fb;
+  --color-info-800: #1b467f;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+}
+
+/* Visible focus ring for keyboard users everywhere (WCAG 2.4.7 Focus Visible). */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "app": {
+    "name": "Sanad",
+    "tagline": "Service requests and SLA analytics",
+    "skipToContent": "Skip to main content",
+    "language": "Language",
+    "switchTo": "العربية",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signInPrompt": "Sign in with your organisation account to continue.",
+    "devMode": "Local dev mode: authentication disabled"
+  },
+  "nav": {
+    "label": "Main",
+    "dashboard": "Dashboard",
+    "requests": "Requests",
+    "newRequest": "New request"
+  },
+  "dashboard": {
+    "title": "SLA dashboard",
+    "openRequests": "Open requests",
+    "breached": "Breached SLA",
+    "atRisk": "At risk (next 4h)",
+    "avgResolution": "Avg. resolution time",
+    "hours": "{value} h",
+    "noData": "Not enough data",
+    "byPriority": "Open by priority",
+    "trendTitle": "Last 30 days",
+    "trendDescription": "Requests created, resolved and breached per day",
+    "live": "Live activity",
+    "liveEmpty": "Waiting for activity…",
+    "liveConnected": "Live updates on",
+    "liveReconnecting": "Reconnecting…",
+    "updatedAt": "Updated {time}"
+  },
+  "chart": {
+    "created": "Created",
+    "resolved": "Resolved",
+    "breached": "Breached",
+    "tableFallback": "Show data as a table"
+  },
+  "requests": {
+    "title": "Service requests",
+    "search": "Search by reference or title",
+    "filterStatus": "Status",
+    "filterPriority": "Priority",
+    "all": "All",
+    "loadMore": "Load more",
+    "loading": "Loading requests…",
+    "empty": "No requests match these filters.",
+    "count": "{count, plural, =0 {No requests} one {# request} other {# requests}} loaded",
+    "columns": {
+      "reference": "Reference",
+      "title": "Title",
+      "status": "Status",
+      "priority": "Priority",
+      "due": "SLA due",
+      "created": "Created"
+    },
+    "breachedBadge": "Breached"
+  },
+  "create": {
+    "title": "New service request",
+    "fieldTitle": "Title",
+    "fieldTitleHint": "A short summary, at least 3 characters.",
+    "fieldDescription": "Description",
+    "fieldCategory": "Category",
+    "fieldPriority": "Priority",
+    "fieldName": "Your name",
+    "fieldEmail": "Email",
+    "submit": "Submit request",
+    "success": "Request {reference} created.",
+    "errorSummary": "Please fix {count, plural, one {# error} other {# errors}} below.",
+    "required": "This field is required.",
+    "tooShort": "Must be at least {min} characters.",
+    "invalidEmail": "Enter a valid email address."
+  },
+  "detail": {
+    "back": "Back to requests",
+    "timeline": "Timeline",
+    "actions": "Actions",
+    "moveTo": "Move to {status}",
+    "conflict": "Someone else changed this request. The latest version has been loaded.",
+    "fields": {
+      "category": "Category",
+      "priority": "Priority",
+      "status": "Status",
+      "requester": "Requester",
+      "assignee": "Assignee",
+      "due": "SLA due",
+      "description": "Description"
+    },
+    "unassigned": "Unassigned"
+  },
+  "status": {
+    "new": "New",
+    "assigned": "Assigned",
+    "in_progress": "In progress",
+    "on_hold": "On hold",
+    "resolved": "Resolved",
+    "closed": "Closed",
+    "cancelled": "Cancelled"
+  },
+  "priority": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "critical": "Critical"
+  },
+  "category": {
+    "permit": "Permit",
+    "complaint": "Complaint",
+    "maintenance": "Maintenance",
+    "inquiry": "Inquiry"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "reference": "Reference: {id}",
+    "notFound": "This page does not exist.",
+    "forbidden": "You don't have permission to do that."
+  }
+}

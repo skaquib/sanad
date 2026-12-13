@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "@sanad/ui/theme.css";
+
+/* Tailwind scans these folders for class names (the design system lives in another package). */
+@source "../../../../packages/ui/src";
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+  }
+}

@@ -21,12 +21,22 @@ reset: ## Stop dependencies AND delete their data
 install: ## Install all dependencies
 	cd $(API) && uv sync
 	cd $(WORKER) && uv sync
+	pnpm install
 
 migrate: ## Apply database migrations
 	cd $(API) && uv run alembic upgrade head
 
 api: ## Run the API with hot reload on :8000
 	cd $(API) && uv run uvicorn app.main:app --reload --port 8000
+
+web: ## Run the Next.js app with hot reload on :3000
+	pnpm --filter @sanad/web dev
+
+gen-api: ## Regenerate TypeScript API types from contract/openapi.yaml
+	pnpm --filter @sanad/web gen:api
+
+test-web: ## Frontend unit tests (design system + web)
+	pnpm -r test
 
 worker: ## Run the worker (outbox relay, consumers, SLA monitor)
 	cd $(WORKER) && uv run python -m sanad_worker.main
@@ -40,4 +50,4 @@ test-api: ## Backend unit tests
 lint-api: ## Backend lint + type-check
 	cd $(API) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
 
-.PHONY: help up down reset install migrate api worker test-api test-worker lint-api
+.PHONY: help up down reset install migrate api web gen-api test-web worker test-api test-worker lint-api
