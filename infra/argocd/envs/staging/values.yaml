@@ -1,0 +1,21 @@
+# Staging overrides. The promote workflow updates image.tag automatically.
+global:
+  environment: staging
+image:
+  tag: "0000000"  # git SHA of the images to run
+config:
+  SANAD_LOG_LEVEL: DEBUG
+  SANAD_OIDC_ISSUER: https://auth.staging.sanad.example.gov/realms/sanad
+  SANAD_CORS_ORIGINS: '["https://staging.sanad.example.gov"]'
+api:
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70 }
+worker:
+  replicas: 1
+web:
+  replicas: 1
+  auth:
+    keycloakIssuer: https://auth.staging.sanad.example.gov/realms/sanad
+ingress:
+  host: staging.sanad.example.gov
+serviceMonitor:
+  enabled: true

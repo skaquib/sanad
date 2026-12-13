@@ -1,0 +1,10 @@
+Sanad {{ .Values.image.tag | default .Chart.AppVersion }} deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+URL: https://{{ .Values.ingress.host }}
+
+Check rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "sanad.fullname" . }}-api
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/part-of=sanad
+
+Required Secret "{{ .Values.existingSecret }}" must contain:
+  SANAD_DATABASE_URL, SANAD_REDIS_URL, SANAD_RABBITMQ_URL, AUTH_SECRET, AUTH_KEYCLOAK_SECRET

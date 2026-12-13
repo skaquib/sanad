@@ -1,0 +1,102 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- range $component := list "api" "web" "worker" }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+# Node drains / cluster upgrades never take ALL pods of a component down at once.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "sanad.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "sanad.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ $.Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "sanad.selector" $ctx | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Zero-trust networking: deny all ingress to Sanad pods, then allow only what's needed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "sanad.fullname" . }}-default-deny
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: sanad
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "sanad.fullname" . }}-web-from-ingress
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "sanad.selector" (dict "root" . "component" "web") | nindent 6 }}
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+      ports: [{ port: 3000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "sanad.fullname" . }}-api-from-web
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "sanad.selector" (dict "root" . "component" "api") | nindent 6 }}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "sanad.selector" (dict "root" . "component" "web") | nindent 14 }}
+      ports: [{ port: 8000 }]
+    - from:   # Prometheus scraping /metrics
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+      ports: [{ port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "sanad.fullname" . }}-worker-metrics
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "sanad.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+      ports: [{ port: 9100 }]
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "sanad.fullname" . }}
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: sanad
+  endpoints:
+    - { port: http, path: /metrics, interval: 30s }
+    - { port: metrics, path: /metrics, interval: 30s }
+{{- end }}

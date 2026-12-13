@@ -1,0 +1,59 @@
+# One Argo CD Application per environment. Each points at the SAME chart with a different
+# values file. Promotion = a PR that changes the image tag in envs/<env>/values.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sanad-staging
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: sanad
+  sources:
+    - repoURL: https://github.com/your-org/sanad.git
+      targetRevision: main
+      path: infra/helm/sanad
+      helm:
+        releaseName: sanad
+        valueFiles:
+          - $values/infra/argocd/envs/staging/values.yaml
+    - repoURL: https://github.com/your-org/sanad.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sanad-staging
+  syncPolicy:
+    automated:
+      prune: true      # resources deleted from Git are deleted from the cluster
+      selfHeal: true   # manual kubectl edits are reverted to what Git says
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 3
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sanad-prod
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: sanad
+  sources:
+    - repoURL: https://github.com/your-org/sanad.git
+      targetRevision: main
+      path: infra/helm/sanad
+      helm:
+        releaseName: sanad
+        valueFiles:
+          - $values/infra/argocd/envs/prod/values.yaml
+    - repoURL: https://github.com/your-org/sanad.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sanad-prod
+  syncPolicy:
+    # Prod: auto-sync on, but the PR that bumps the tag needs 2 approvals (CODEOWNERS).
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

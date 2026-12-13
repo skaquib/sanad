@@ -1,0 +1,28 @@
+# Values for the local kind cluster: images built locally and loaded with `kind load`.
+global:
+  imageRegistry: sanad.local
+  environment: staging
+image:
+  tag: dev
+  pullPolicy: Never
+config:
+  SANAD_OIDC_ISSUER: http://keycloak.sanad.localtest.me/realms/sanad
+  # The API fetches signing keys from Keycloak's in-cluster Service.
+  SANAD_OIDC_JWKS_URL: http://keycloak:8080/realms/sanad/protocol/openid-connect/certs
+  SANAD_OTEL_ENABLED: "false"
+  SANAD_CORS_ORIGINS: '["http://sanad.localtest.me"]'
+api:
+  autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 1, targetCPUUtilizationPercentage: 80 }
+  replicas: 1
+worker:
+  replicas: 1
+web:
+  replicas: 1
+  auth:
+    keycloakIssuer: http://keycloak.sanad.localtest.me/realms/sanad
+ingress:
+  host: sanad.localtest.me   # *.localtest.me always resolves to 127.0.0.1
+  scheme: http
+  tlsSecretName: ""
+networkPolicy:
+  enabled: false   # kind's default CNI doesn't enforce NetworkPolicy

@@ -1,0 +1,29 @@
+{{- if .Values.ingress.enabled }}
+# Only the web app is public. The API is reached through the web app's BFF proxy (/bff),
+# so it never needs an Internet-facing route.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "sanad.fullname" . }}
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sanad.fullname" . }}-web
+                port: { name: http }
+{{- end }}

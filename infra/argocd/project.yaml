@@ -1,0 +1,31 @@
+# AppProject: guardrails for what Sanad's Argo CD applications are allowed to touch.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: sanad
+  namespace: argocd
+spec:
+  description: Sanad platform
+  sourceRepos:
+    - https://github.com/your-org/sanad.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: sanad-staging }
+    - { server: https://kubernetes.default.svc, namespace: sanad-prod }
+  # Apps may not create cluster-wide resources (no ClusterRoles, no CRDs).
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+  roles:
+    - name: deployers
+      description: Can sync, cannot change app definitions
+      policies:
+        - p, proj:sanad:deployers, applications, sync, sanad/*, allow
+        - p, proj:sanad:deployers, applications, get, sanad/*, allow
+      groups: [sanad-oncall]
+  # Production changes only in the agreed window (UAE time).
+  syncWindows:
+    - kind: deny
+      schedule: "0 16 * * 4"   # Thursday 16:00, start of the weekend freeze
+      duration: 64h
+      applications: [sanad-prod]
+      manualSync: true          # on-call can still roll back during an incident

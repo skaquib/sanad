@@ -1,0 +1,44 @@
+# GitOps promotion: opens a PR that changes the image tag for an environment.
+# Merging the PR is the deployment: Argo CD sees the commit and syncs the cluster.
+# Run from GitHub → Actions → promote → "Run workflow".
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, prod]
+        required: true
+      sha:
+        description: Git SHA of the images to deploy (must have passed CI on main)
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the images exist in the registry
+        run: |
+          for c in api worker web; do
+            docker manifest inspect ghcr.io/${{ github.repository_owner }}/sanad-$c:${{ inputs.sha }} > /dev/null
+          done
+      - name: Bump image tag
+        run: |
+          sudo snap install yq
+          yq -i '.image.tag = "${{ inputs.sha }}"' infra/argocd/envs/${{ inputs.environment }}/values.yaml
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: promote/${{ inputs.environment }}-${{ inputs.sha }}
+          title: "deploy(${{ inputs.environment }}): ${{ inputs.sha }}"
+          commit-message: "deploy(${{ inputs.environment }}): sanad ${{ inputs.sha }}"
+          body: |
+            Promotes `${{ inputs.sha }}` to **${{ inputs.environment }}**.
+            Argo CD syncs automatically after merge. Roll back by reverting this PR.
+          labels: deploy, ${{ inputs.environment }}

@@ -9,15 +9,30 @@
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "internationalizationEnabled": true,
-  "supportedLocales": ["en", "ar"],
+  "supportedLocales": [
+    "en",
+    "ar"
+  ],
   "defaultLocale": "en",
   "passwordPolicy": "length(8)",
   "roles": {
     "realm": [
-      { "name": "requester", "description": "Can raise and view requests" },
-      { "name": "agent", "description": "Works on requests" },
-      { "name": "manager", "description": "Sees dashboards, manages teams" },
-      { "name": "admin", "description": "Full access" }
+      {
+        "name": "requester",
+        "description": "Can raise and view requests"
+      },
+      {
+        "name": "agent",
+        "description": "Works on requests"
+      },
+      {
+        "name": "manager",
+        "description": "Sees dashboards, manages teams"
+      },
+      {
+        "name": "admin",
+        "description": "Full access"
+      }
     ]
   },
   "clients": [
@@ -31,11 +46,17 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "redirectUris": ["http://localhost:3000/*"],
-      "webOrigins": ["http://localhost:3000"],
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://sanad.localtest.me/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://sanad.localtest.me"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/*"
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://sanad.localtest.me/*"
       },
       "protocolMappers": [
         {
@@ -82,8 +103,16 @@
       "emailVerified": true,
       "firstName": "Omar",
       "lastName": "Requester",
-      "credentials": [{ "type": "password", "value": "requester1", "temporary": false }],
-      "realmRoles": ["requester"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "requester1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "requester"
+      ]
     },
     {
       "username": "agent1",
@@ -92,8 +121,16 @@
       "emailVerified": true,
       "firstName": "Aisha",
       "lastName": "Agent",
-      "credentials": [{ "type": "password", "value": "agent1pass", "temporary": false }],
-      "realmRoles": ["agent"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "agent1pass",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "agent"
+      ]
     },
     {
       "username": "manager1",
@@ -102,8 +139,16 @@
       "emailVerified": true,
       "firstName": "Khalid",
       "lastName": "Manager",
-      "credentials": [{ "type": "password", "value": "manager1pass", "temporary": false }],
-      "realmRoles": ["manager"]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "manager1pass",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "manager"
+      ]
     }
   ]
 }

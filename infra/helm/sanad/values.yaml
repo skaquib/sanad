@@ -1,0 +1,94 @@
+# Default values. Environments override only what differs:
+#   infra/argocd/envs/<env>/values.yaml   (SaaS, managed by Argo CD)
+#   values-onprem.yaml                    (customer air-gapped installs)
+
+global:
+  # Prefix for every image. On-prem: the customer's private registry (e.g. registry.gov.local/sanad).
+  imageRegistry: ghcr.io/your-org
+  imagePullSecrets: []
+  environment: production
+
+image:
+  tag: ""          # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+
+# Name of a Secret created OUTSIDE this chart (External Secrets / Sealed Secrets / customer).
+# Required keys: SANAD_DATABASE_URL, SANAD_REDIS_URL, SANAD_RABBITMQ_URL, AUTH_SECRET,
+#                AUTH_KEYCLOAK_SECRET
+existingSecret: sanad-secrets
+
+# Non-secret configuration → ConfigMap → env vars (12-factor).
+config:
+  SANAD_LOG_LEVEL: INFO
+  SANAD_LOG_JSON: "true"
+  SANAD_AUTH_MODE: oidc
+  SANAD_OIDC_ISSUER: https://auth.example.gov/realms/sanad
+  SANAD_OIDC_AUDIENCE: sanad-api
+  SANAD_OIDC_JWKS_URL: ""   # set when the API must reach Keycloak by an internal URL
+  SANAD_RATE_LIMIT_BACKEND: redis
+  SANAD_RATE_LIMIT_PER_MINUTE: "120"
+  SANAD_OTEL_ENABLED: "true"
+  SANAD_OTEL_ENDPOINT: http://otel-collector.observability:4317
+  SANAD_CORS_ORIGINS: '["https://sanad.example.gov"]'
+
+api:
+  replicas: 3
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 512Mi }   # no CPU limit: avoids throttling latency spikes
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 12
+    targetCPUUtilizationPercentage: 65
+
+worker:
+  replicas: 2   # safe: outbox relay uses SKIP LOCKED, consumers are idempotent
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 384Mi }
+
+web:
+  replicas: 2
+  apiUrl: ""    # defaults to the in-cluster API service
+  auth:
+    keycloakId: sanad-web
+    keycloakIssuer: https://auth.example.gov/realms/sanad
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+migrations:
+  enabled: true   # Helm pre-install/pre-upgrade Job runs `alembic upgrade head`
+
+ingress:
+  enabled: true
+  className: nginx
+  host: sanad.example.gov
+  scheme: https
+  tlsSecretName: sanad-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"      # SSE streams
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"  # long-lived SSE
+    nginx.ingress.kubernetes.io/limit-rps: "50"             # coarse per-IP limit
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true   # default-deny ingress; only web → api and ingress → web allowed
+
+serviceMonitor:
+  enabled: false  # set true when the Prometheus Operator is installed
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: ["ALL"] }

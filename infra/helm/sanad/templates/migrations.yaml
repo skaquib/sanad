@@ -1,0 +1,36 @@
+{{- if .Values.migrations.enabled }}
+{{- $ctx := dict "root" . "component" "api" -}}
+# Runs `alembic upgrade head` BEFORE new pods start (Helm hook). If the migration fails,
+# the upgrade stops and the old version keeps running: no half-migrated deploys.
+# Migrations must be backwards compatible (expand → migrate → contract): old pods keep
+# running against the new schema during the rollout.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "sanad.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    argocd.argoproj.io/hook: PreSync
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        {{- include "sanad.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "sanad.podSecurity" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "sanad.image" $ctx }}
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            {{- include "sanad.envFrom" . | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+{{- end }}

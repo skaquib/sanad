@@ -1,0 +1,122 @@
+# DEV-ONLY stateful dependencies for the kind cluster: single replicas, no backups.
+# SaaS uses managed services (RDS, ElastiCache, Amazon MQ) via Terraform; on-prem customers
+# connect their own, or use the HA charts listed in docs/deployment.md.
+apiVersion: v1
+kind: Secret
+metadata: { name: sanad-secrets, namespace: sanad }
+stringData:
+  SANAD_DATABASE_URL: postgresql+asyncpg://sanad:sanad@postgres:5432/sanad
+  SANAD_REDIS_URL: redis://redis:6379/0
+  SANAD_RABBITMQ_URL: amqp://sanad:sanad@rabbitmq:5672/
+  AUTH_SECRET: kind-local-only-not-a-real-secret-xxxxxxxx
+  AUTH_KEYCLOAK_SECRET: sanad-web-local-secret-change-me
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, namespace: sanad }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - { name: POSTGRES_USER, value: sanad }
+            - { name: POSTGRES_PASSWORD, value: sanad }
+            - { name: POSTGRES_DB, value: sanad }
+          ports: [{ containerPort: 5432 }]
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 2Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: sanad }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis, namespace: sanad }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers: [{ name: redis, image: "redis:7-alpine", ports: [{ containerPort: 6379 }] }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis, namespace: sanad }
+spec: { selector: { app: redis }, ports: [{ port: 6379 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rabbitmq, namespace: sanad }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: rabbitmq } }
+  template:
+    metadata: { labels: { app: rabbitmq } }
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-management-alpine
+          env:
+            - { name: RABBITMQ_DEFAULT_USER, value: sanad }
+            - { name: RABBITMQ_DEFAULT_PASS, value: sanad }
+          ports: [{ containerPort: 5672 }, { containerPort: 15672 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rabbitmq, namespace: sanad }
+spec: { selector: { app: rabbitmq }, ports: [{ name: amqp, port: 5672 }, { name: ui, port: 15672 }] }
+---
+# Keycloak (dev mode). KC_HOSTNAME fixes the token issuer to the public URL, so tokens
+# look the same whether the browser or a pod fetched them.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak, namespace: sanad }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: keycloak } }
+  template:
+    metadata: { labels: { app: keycloak } }
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev", "--import-realm"]
+          env:
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, value: admin }
+            - { name: KC_HOSTNAME, value: "http://keycloak.sanad.localtest.me" }
+            - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
+          ports: [{ containerPort: 8080 }]
+          volumeMounts: [{ name: realm, mountPath: /opt/keycloak/data/import }]
+      volumes:
+        - name: realm
+          configMap: { name: keycloak-realm }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak, namespace: sanad }
+spec: { selector: { app: keycloak }, ports: [{ port: 8080 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: keycloak, namespace: sanad }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: keycloak.sanad.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: keycloak, port: { number: 8080 } } }

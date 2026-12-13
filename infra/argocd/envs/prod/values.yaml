@@ -1,0 +1,20 @@
+# Production overrides. Changed ONLY through a reviewed PR (see .github/workflows/promote.yml).
+global:
+  environment: production
+image:
+  tag: "0000000"
+config:
+  SANAD_OIDC_ISSUER: https://auth.sanad.example.gov/realms/sanad
+  SANAD_CORS_ORIGINS: '["https://sanad.example.gov"]'
+api:
+  autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPUUtilizationPercentage: 65 }
+worker:
+  replicas: 2
+web:
+  replicas: 3
+  auth:
+    keycloakIssuer: https://auth.sanad.example.gov/realms/sanad
+ingress:
+  host: sanad.example.gov
+serviceMonitor:
+  enabled: true

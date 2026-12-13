@@ -1,0 +1,57 @@
+{{- $ctx := dict "root" . "component" "worker" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sanad.fullname" . }}-worker
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+    {{- include "sanad.selector" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "sanad.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sanad.labels" . | nindent 8 }}
+        {{- include "sanad.selector" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- include "sanad.podSecurity" . | nindent 6 }}
+      terminationGracePeriodSeconds: 45   # finish in-flight messages on SIGTERM
+      containers:
+        - name: worker
+          image: {{ include "sanad.image" $ctx }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: health, containerPort: 8001 }
+            - { name: metrics, containerPort: 9100 }
+          envFrom:
+            {{- include "sanad.envFrom" . | nindent 12 }}
+          env:
+            - { name: SANAD_APP_NAME, value: sanad-worker }
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            periodSeconds: 15
+---
+# Headless Service so Prometheus (ServiceMonitor) can find worker metrics endpoints.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sanad.fullname" . }}-worker
+  labels:
+    {{- include "sanad.labels" . | nindent 4 }}
+    {{- include "sanad.selector" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "sanad.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: metrics, port: 9100, targetPort: metrics }
