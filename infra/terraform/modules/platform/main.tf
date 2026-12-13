@@ -67,7 +67,6 @@ module "db" {
   port     = 5432
 
   multi_az                = var.db_multi_az
-  db_subnet_group_name    = module.vpc.database_subnet_group_name
   subnet_ids              = module.vpc.private_subnets
   create_db_subnet_group  = true
   vpc_security_group_ids  = [aws_security_group.data.id]
