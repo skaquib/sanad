@@ -60,7 +60,11 @@ async def main() -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            # Windows asyncio has no Unix signal handlers; Ctrl+C still stops the worker.
+            pass
 
     health = await health_server(settings.health_port)
     start_http_server(settings.metrics_port)  # /metrics for Prometheus
