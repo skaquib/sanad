@@ -10,11 +10,32 @@ services:
       POSTGRES_PASSWORD: sanad
       POSTGRES_DB: sanad
     ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sanad"]
       interval: 5s
       retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    # start-dev = HTTP, no caching of themes. Production uses `start` with TLS + a real DB.
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: sanad
+      KC_DB_PASSWORD: sanad
+      KC_HEALTH_ENABLED: "true"
+    ports: ["8080:8080"]
+    volumes:
+      - ./keycloak/realm-sanad.json:/opt/keycloak/data/import/realm-sanad.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:

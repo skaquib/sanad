@@ -1,0 +1,109 @@
+{
+  "realm": "sanad",
+  "displayName": "Sanad",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "ar"],
+  "defaultLocale": "en",
+  "passwordPolicy": "length(8)",
+  "roles": {
+    "realm": [
+      { "name": "requester", "description": "Can raise and view requests" },
+      { "name": "agent", "description": "Works on requests" },
+      { "name": "manager", "description": "Sees dashboards, manages teams" },
+      { "name": "admin", "description": "Full access" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sanad-web",
+      "name": "Sanad web app",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "sanad-web-local-secret-change-me",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-sanad-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "sanad-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "default",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "sanad-api",
+      "name": "Sanad API (resource server)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "sanad-api-not-used-for-login",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "requester1",
+      "enabled": true,
+      "email": "requester1@sanad.local",
+      "emailVerified": true,
+      "firstName": "Omar",
+      "lastName": "Requester",
+      "credentials": [{ "type": "password", "value": "requester1", "temporary": false }],
+      "realmRoles": ["requester"]
+    },
+    {
+      "username": "agent1",
+      "enabled": true,
+      "email": "agent1@sanad.local",
+      "emailVerified": true,
+      "firstName": "Aisha",
+      "lastName": "Agent",
+      "credentials": [{ "type": "password", "value": "agent1pass", "temporary": false }],
+      "realmRoles": ["agent"]
+    },
+    {
+      "username": "manager1",
+      "enabled": true,
+      "email": "manager1@sanad.local",
+      "emailVerified": true,
+      "firstName": "Khalid",
+      "lastName": "Manager",
+      "credentials": [{ "type": "password", "value": "manager1pass", "temporary": false }],
+      "realmRoles": ["manager"]
+    }
+  ]
+}

@@ -13,6 +13,8 @@ dependencies = [
   "pydantic-settings>=2.6",
   "email-validator>=2.2",
   "structlog>=24.4",
+  "pyjwt[crypto]>=2.10",
+  "httpx>=0.27",
 ]
 
 [dependency-groups]

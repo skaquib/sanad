@@ -9,14 +9,18 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.deps import enforce_rate_limit
 from app.api.routes import analytics, health, requests
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.rate_limit import InMemoryRateLimiter
+from app.core.security import JWTVerifier
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import create_engine, create_session_factory
 
 log = structlog.get_logger(__name__)
@@ -31,6 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_engine(settings)
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
+        app.state.jwt_verifier = JWTVerifier(settings)
+        app.state.rate_limiter = InMemoryRateLimiter()
         log.info("startup", environment=settings.environment, version=settings.version)
         yield
         await engine.dispose()
@@ -54,12 +60,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.environment != "local")
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
 
     app.include_router(health.router)
-    app.include_router(requests.router)
-    app.include_router(analytics.router)
+    # Every business endpoint is authenticated (via the principal) and rate limited.
+    protected = [Depends(enforce_rate_limit)]
+    app.include_router(requests.router, dependencies=protected)
+    app.include_router(analytics.router, dependencies=protected)
     return app
 
 
