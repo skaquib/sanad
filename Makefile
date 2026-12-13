@@ -1,0 +1,35 @@
+# One entry point for every common task. Run `make help` to list them.
+SHELL := /bin/bash
+COMPOSE := docker compose -f infra/docker/compose.yaml
+API := services/api
+
+.DEFAULT_GOAL := help
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+up: ## Start local dependencies (Postgres, ...)
+	$(COMPOSE) up -d --wait
+
+down: ## Stop local dependencies
+	$(COMPOSE) down
+
+reset: ## Stop dependencies AND delete their data
+	$(COMPOSE) down -v
+
+install: ## Install all dependencies
+	cd $(API) && uv sync
+
+migrate: ## Apply database migrations
+	cd $(API) && uv run alembic upgrade head
+
+api: ## Run the API with hot reload on :8000
+	cd $(API) && uv run uvicorn app.main:app --reload --port 8000
+
+test-api: ## Backend unit tests
+	cd $(API) && uv run pytest -m "not integration"
+
+lint-api: ## Backend lint + type-check
+	cd $(API) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+
+.PHONY: help up down reset install migrate api test-api lint-api

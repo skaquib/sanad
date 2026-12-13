@@ -1,0 +1,20 @@
+# Local development dependencies. Apps (api, web, worker) run on your machine with hot reload.
+# Start:  make up      Stop:  make down      Wipe data:  make reset
+name: sanad
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sanad
+      POSTGRES_PASSWORD: sanad
+      POSTGRES_DB: sanad
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sanad"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:

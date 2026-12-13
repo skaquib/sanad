@@ -1,0 +1,66 @@
+"""Application factory.
+
+`create_app()` builds a fresh app (tests create one per test). The lifespan opens shared
+resources once at startup (DB pool) and closes them cleanly on shutdown (graceful SIGTERM
+handling matters in Kubernetes rolling updates).
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import analytics, health, requests
+from app.core.config import Settings, get_settings
+from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.middleware import RequestContextMiddleware
+from app.db.session import create_engine, create_session_factory
+
+log = structlog.get_logger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(settings)
+        app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
+        log.info("startup", environment=settings.environment, version=settings.version)
+        yield
+        await engine.dispose()
+        log.info("shutdown")
+
+    app = FastAPI(
+        title="Sanad API",
+        version=settings.version,
+        lifespan=lifespan,
+        # Interactive docs are handy locally but are attack surface in production.
+        docs_url=None if settings.environment == "production" else "/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
+    app.add_middleware(RequestContextMiddleware)
+    register_exception_handlers(app)
+
+    app.include_router(health.router)
+    app.include_router(requests.router)
+    app.include_router(analytics.router)
+    return app
+
+
+app = create_app()
