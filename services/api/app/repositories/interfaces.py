@@ -10,7 +10,7 @@ from datetime import datetime
 from types import TracebackType
 from typing import Any, Protocol, Self
 
-from app.models import RequestEvent, ServiceRequest
+from app.models import IdempotencyKey, OutboxMessage, RequestEvent, ServiceRequest
 from app.schemas.requests import RequestFilters
 
 
@@ -35,12 +35,23 @@ class AnalyticsRepository(Protocol):
     async def trend(self, tenant_id: str, days: int, now: datetime) -> list[dict[str, Any]]: ...
 
 
+class OutboxRepository(Protocol):
+    async def add(self, message: OutboxMessage) -> None: ...
+
+
+class IdempotencyRepository(Protocol):
+    async def get(self, tenant_id: str, key: str) -> IdempotencyKey | None: ...
+    async def add(self, record: IdempotencyKey) -> None: ...
+
+
 class UnitOfWork(Protocol):
     """One business operation = one transaction. Commit all or nothing."""
 
     requests: RequestRepository
     events: EventRepository
     analytics: AnalyticsRepository
+    outbox: OutboxRepository
+    idempotency: IdempotencyRepository
 
     async def __aenter__(self) -> Self: ...
     async def __aexit__(

@@ -1,7 +1,8 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import PrincipalDep, RequestServiceDep
 from app.domain.enums import Category, Priority, Status
@@ -43,9 +44,14 @@ async def list_requests(
     operation_id="createRequest",
 )
 async def create_request(
-    body: ServiceRequestCreate, principal: PrincipalDep, service: RequestServiceDep
-) -> ServiceRequestOut:
-    return ServiceRequestOut.model_validate(await service.create(principal, body))
+    body: ServiceRequestCreate,
+    principal: PrincipalDep,
+    service: RequestServiceDep,
+    idempotency_key: Annotated[str | None, Header(max_length=100)] = None,
+) -> JSONResponse:
+    payload, replayed = await service.create_idempotent(principal, body, idempotency_key)
+    headers = {"Idempotent-Replayed": "true"} if replayed else None
+    return JSONResponse(payload, status_code=status.HTTP_201_CREATED, headers=headers)
 
 
 @router.get("/{request_id}", response_model=ServiceRequestOut, operation_id="getRequest")

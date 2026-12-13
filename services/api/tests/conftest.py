@@ -7,6 +7,7 @@ import pytest
 os.environ.setdefault("SANAD_ENVIRONMENT", "test")
 os.environ.setdefault("SANAD_AUTH_MODE", "dev")
 os.environ.setdefault("SANAD_LOG_JSON", "false")
+os.environ.setdefault("SANAD_RATE_LIMIT_BACKEND", "memory")
 
 from app.core.security import Principal
 from app.domain.enums import Role

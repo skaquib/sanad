@@ -2,6 +2,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker/compose.yaml
 API := services/api
+WORKER := services/worker
 
 .DEFAULT_GOAL := help
 
@@ -19,6 +20,7 @@ reset: ## Stop dependencies AND delete their data
 
 install: ## Install all dependencies
 	cd $(API) && uv sync
+	cd $(WORKER) && uv sync
 
 migrate: ## Apply database migrations
 	cd $(API) && uv run alembic upgrade head
@@ -26,10 +28,16 @@ migrate: ## Apply database migrations
 api: ## Run the API with hot reload on :8000
 	cd $(API) && uv run uvicorn app.main:app --reload --port 8000
 
+worker: ## Run the worker (outbox relay, consumers, SLA monitor)
+	cd $(WORKER) && uv run python -m sanad_worker.main
+
+test-worker: ## Worker unit tests
+	cd $(WORKER) && uv run pytest
+
 test-api: ## Backend unit tests
 	cd $(API) && uv run pytest -m "not integration"
 
 lint-api: ## Backend lint + type-check
 	cd $(API) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
 
-.PHONY: help up down reset install migrate api test-api lint-api
+.PHONY: help up down reset install migrate api worker test-api test-worker lint-api

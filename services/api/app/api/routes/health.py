@@ -29,7 +29,13 @@ async def readyz(request: Request) -> Health | JSONResponse:
         checks["database"] = "ok"
     except Exception:
         checks["database"] = "unavailable"
+    try:
+        await request.app.state.redis.ping()
+        checks["redis"] = "ok"
+    except Exception:
+        # Redis is a cache/fan-out: the API still works without it, so report but stay ready.
+        checks["redis"] = "degraded"
 
-    if all(v == "ok" for v in checks.values()):
+    if checks["database"] == "ok":
         return Health(status="ok", checks=checks)
     return JSONResponse({"status": "unavailable", "checks": checks}, status_code=503)

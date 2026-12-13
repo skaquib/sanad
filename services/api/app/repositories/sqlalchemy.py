@@ -6,14 +6,21 @@ from types import TracebackType
 from typing import Any, Self
 
 from sqlalchemy import Sequence, and_, case, func, or_, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.core.errors import VersionConflictError
+from app.core.errors import IdempotencyKeyReuseError, VersionConflictError
 from app.domain.enums import OPEN_STATUSES
 from app.domain.sla import AT_RISK_WINDOW
-from app.models import RequestEvent, ServiceRequest
-from app.repositories.interfaces import AnalyticsRepository, EventRepository, RequestRepository
+from app.models import IdempotencyKey, OutboxMessage, RequestEvent, ServiceRequest
+from app.repositories.interfaces import (
+    AnalyticsRepository,
+    EventRepository,
+    IdempotencyRepository,
+    OutboxRepository,
+    RequestRepository,
+)
 from app.repositories.pagination import decode_cursor, encode_cursor
 from app.schemas.requests import RequestFilters
 
@@ -176,11 +183,32 @@ class SqlAnalyticsRepository:
         return points
 
 
+class SqlOutboxRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def add(self, message: OutboxMessage) -> None:
+        self.session.add(message)
+
+
+class SqlIdempotencyRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get(self, tenant_id: str, key: str) -> IdempotencyKey | None:
+        return await self.session.get(IdempotencyKey, (tenant_id, key))
+
+    async def add(self, record: IdempotencyKey) -> None:
+        self.session.add(record)
+
+
 class SqlAlchemyUnitOfWork:
     # Typed as the ports, so the UoW satisfies the UnitOfWork protocol.
     requests: RequestRepository
     events: EventRepository
     analytics: AnalyticsRepository
+    outbox: OutboxRepository
+    idempotency: IdempotencyRepository
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -190,6 +218,8 @@ class SqlAlchemyUnitOfWork:
         self.requests = SqlRequestRepository(self.session)
         self.events = SqlEventRepository(self.session)
         self.analytics = SqlAnalyticsRepository(self.session)
+        self.outbox = SqlOutboxRepository(self.session)
+        self.idempotency = SqlIdempotencyRepository(self.session)
         return self
 
     async def __aexit__(
@@ -209,6 +239,10 @@ class SqlAlchemyUnitOfWork:
             # Another transaction changed the row between our read and our write.
             await self.rollback()
             raise VersionConflictError() from exc
+        except IntegrityError as exc:
+            # e.g. two concurrent POSTs with the same Idempotency-Key: the second loses the race.
+            await self.rollback()
+            raise IdempotencyKeyReuseError("Concurrent request with the same key") from exc
 
     async def rollback(self) -> None:
         await self.session.rollback()

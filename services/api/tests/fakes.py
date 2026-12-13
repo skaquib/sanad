@@ -6,7 +6,7 @@ from types import TracebackType
 from typing import Any, Self
 
 from app.core.errors import VersionConflictError
-from app.models import RequestEvent, ServiceRequest
+from app.models import IdempotencyKey, OutboxMessage, RequestEvent, ServiceRequest
 from app.repositories.pagination import decode_cursor, encode_cursor
 from app.schemas.requests import RequestFilters
 
@@ -80,11 +80,32 @@ class FakeAnalyticsRepository:
         return []
 
 
+class FakeOutboxRepository:
+    def __init__(self) -> None:
+        self.rows: list[OutboxMessage] = []
+
+    async def add(self, message: OutboxMessage) -> None:
+        self.rows.append(message)
+
+
+class FakeIdempotencyRepository:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str], IdempotencyKey] = {}
+
+    async def get(self, tenant_id: str, key: str) -> IdempotencyKey | None:
+        return self.rows.get((tenant_id, key))
+
+    async def add(self, record: IdempotencyKey) -> None:
+        self.rows[(record.tenant_id, record.key)] = record
+
+
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.requests = FakeRequestRepository()
         self.events = FakeEventRepository()
         self.analytics = FakeAnalyticsRepository()
+        self.outbox = FakeOutboxRepository()
+        self.idempotency = FakeIdempotencyRepository()
         self.commits = 0
         self.fail_next_commit_with_conflict = False
 

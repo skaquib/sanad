@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     default_tenant: str = "default"
     cors_origins: list[str] = ["http://localhost:3000"]
     rate_limit_per_minute: int = Field(default=120, ge=1)
+    # "memory" only for local/tests. Real deployments need "redis" (shared by all replicas).
+    rate_limit_backend: Literal["memory", "redis"] = "redis"
     analytics_cache_seconds: int = Field(default=5, ge=0)
 
     otel_enabled: bool = False

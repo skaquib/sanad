@@ -66,8 +66,10 @@ def get_request_service(uow: UowDep) -> RequestService:
     return RequestService(uow)
 
 
-def get_analytics_service(uow: UowDep) -> AnalyticsService:
-    return AnalyticsService(uow)
+def get_analytics_service(uow: UowDep, request: Request, settings: SettingsDep) -> AnalyticsService:
+    return AnalyticsService(
+        uow, cache=request.app.state.cache, summary_ttl=settings.analytics_cache_seconds
+    )
 
 
 RequestServiceDep = Annotated[RequestService, Depends(get_request_service)]

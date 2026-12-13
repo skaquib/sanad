@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -5,16 +6,17 @@ from typing import Any
 
 import structlog
 
-from app.core.errors import NotFoundError, VersionConflictError
+from app.core.errors import IdempotencyKeyReuseError, NotFoundError, VersionConflictError
 from app.core.security import Principal
 from app.domain.enums import Role, Status
 from app.domain.sla import compute_due_at
 from app.domain.state_machine import ensure_transition
-from app.models import RequestEvent, ServiceRequest
+from app.models import IdempotencyKey, OutboxMessage, RequestEvent, ServiceRequest
 from app.repositories.interfaces import UnitOfWork
 from app.schemas.requests import (
     RequestFilters,
     ServiceRequestCreate,
+    ServiceRequestOut,
     ServiceRequestUpdate,
     TransitionRequest,
 )
@@ -36,37 +38,41 @@ class RequestService:
     # ---------- commands (change state) ----------
 
     async def create(self, principal: Principal, data: ServiceRequestCreate) -> ServiceRequest:
-        principal.require(Role.REQUESTER, Role.AGENT, Role.MANAGER)
-        now = self.clock()
-        request = ServiceRequest(
-            id=uuid.uuid4(),
-            tenant_id=principal.tenant_id,
-            reference=await self.uow.requests.next_reference(now.year),
-            title=data.title,
-            description=data.description,
-            category=data.category,
-            priority=data.priority,
-            status=Status.NEW,
-            requester_name=data.requester_name,
-            requester_email=str(data.requester_email),
-            team=data.team,
-            sla_due_at=compute_due_at(data.priority, now),
-            sla_breached=False,
-            version=1,
-            created_at=now,
-            updated_at=now,
-        )
-        await self.uow.requests.add(request)
-        await self._record(
-            request,
-            principal,
-            "request.created",
-            {"priority": request.priority, "category": request.category},
-            now,
-        )
+        request = await self._stage_create(principal, data)
         await self.uow.commit()
         log.info("request_created", request_id=str(request.id), reference=request.reference)
         return request
+
+    async def create_idempotent(
+        self, principal: Principal, data: ServiceRequestCreate, key: str | None
+    ) -> tuple[dict[str, Any], bool]:
+        """Returns (response_body, replayed). Safe for clients to retry on timeouts."""
+        if key is None:
+            request = await self.create(principal, data)
+            return ServiceRequestOut.model_validate(request).model_dump(mode="json"), False
+
+        request_hash = hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+        existing = await self.uow.idempotency.get(principal.tenant_id, key)
+        if existing is not None:
+            if existing.request_hash != request_hash:
+                raise IdempotencyKeyReuseError()
+            log.info("idempotent_replay", key=key)
+            return existing.response_body, True
+
+        request = await self._stage_create(principal, data)
+        body = ServiceRequestOut.model_validate(request).model_dump(mode="json")
+        await self.uow.idempotency.add(
+            IdempotencyKey(
+                tenant_id=principal.tenant_id,
+                key=key,
+                request_hash=request_hash,
+                status_code=201,
+                response_body=body,
+                created_at=self.clock(),
+            )
+        )
+        await self.uow.commit()  # request + audit event + outbox + idempotency key: one commit
+        return body, False
 
     async def update(
         self, principal: Principal, request_id: uuid.UUID, data: ServiceRequestUpdate
@@ -85,6 +91,7 @@ class RequestService:
         request.updated_at = now
 
         await self._record(request, principal, "request.updated", {"fields": sorted(changes)}, now)
+        await self._publish(request, "request.updated", now)
         await self.uow.commit()
         return request
 
@@ -115,6 +122,7 @@ class RequestService:
             {"from": previous, "to": data.to_status, "note": data.note},
             now,
         )
+        await self._publish(request, "request.status_changed", now)
         await self.uow.commit()
         log.info(
             "request_transitioned", request_id=str(request.id), frm=previous, to=data.to_status
@@ -136,6 +144,41 @@ class RequestService:
         return await self.uow.events.list_for_request(principal.tenant_id, request_id)
 
     # ---------- helpers ----------
+
+    async def _stage_create(
+        self, principal: Principal, data: ServiceRequestCreate
+    ) -> ServiceRequest:
+        """Build and stage a new request (no commit), so callers can add more to the same tx."""
+        principal.require(Role.REQUESTER, Role.AGENT, Role.MANAGER)
+        now = self.clock()
+        request = ServiceRequest(
+            id=uuid.uuid4(),
+            tenant_id=principal.tenant_id,
+            reference=await self.uow.requests.next_reference(now.year),
+            title=data.title,
+            description=data.description,
+            category=data.category,
+            priority=data.priority,
+            status=Status.NEW,
+            requester_name=data.requester_name,
+            requester_email=str(data.requester_email),
+            team=data.team,
+            sla_due_at=compute_due_at(data.priority, now),
+            sla_breached=False,
+            version=1,
+            created_at=now,
+            updated_at=now,
+        )
+        await self.uow.requests.add(request)
+        await self._record(
+            request,
+            principal,
+            "request.created",
+            {"priority": request.priority, "category": request.category},
+            now,
+        )
+        await self._publish(request, "request.created", now)
+        return request
 
     async def _get_or_404(self, principal: Principal, request_id: uuid.UUID) -> ServiceRequest:
         request = await self.uow.requests.get(principal.tenant_id, request_id)
@@ -159,6 +202,7 @@ class RequestService:
         payload: dict[str, Any],
         now: datetime,
     ) -> None:
+        """Audit trail row (who did what)."""
         await self.uow.events.add(
             RequestEvent(
                 id=uuid.uuid4(),
@@ -167,6 +211,28 @@ class RequestService:
                 event_type=event_type,
                 actor=principal.username,
                 payload=payload,  # StrEnum values serialize to JSON as plain strings
+                created_at=now,
+            )
+        )
+
+    async def _publish(self, request: ServiceRequest, event_type: str, now: datetime) -> None:
+        """Integration event for other services, via the transactional outbox (ADR-0004)."""
+        await self.uow.outbox.add(
+            OutboxMessage(
+                id=uuid.uuid4(),
+                aggregate_type="service_request",
+                aggregate_id=str(request.id),
+                event_type=event_type,
+                payload={
+                    "event_type": event_type,
+                    "tenant_id": request.tenant_id,
+                    "request_id": str(request.id),
+                    "reference": request.reference,
+                    "status": request.status,
+                    "priority": request.priority,
+                    "occurred_at": now.isoformat(),
+                },
+                attempts=0,
                 created_at=now,
             )
         )

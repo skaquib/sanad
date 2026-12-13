@@ -11,14 +11,16 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from redis.asyncio import Redis
 
 from app.api.deps import enforce_rate_limit
-from app.api.routes import analytics, health, requests
+from app.api.routes import analytics, health, requests, stream
+from app.core.cache import RedisCache
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
-from app.core.rate_limit import InMemoryRateLimiter
+from app.core.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 from app.core.security import JWTVerifier
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import create_engine, create_session_factory
@@ -36,9 +38,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.jwt_verifier = JWTVerifier(settings)
-        app.state.rate_limiter = InMemoryRateLimiter()
+        redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        app.state.redis = redis
+        app.state.cache = RedisCache(redis)
+        limiter: RateLimiter = (
+            RedisRateLimiter(redis)
+            if settings.rate_limit_backend == "redis"
+            else InMemoryRateLimiter()
+        )
+        app.state.rate_limiter = limiter
         log.info("startup", environment=settings.environment, version=settings.version)
         yield
+        await redis.aclose()
         await engine.dispose()
         log.info("shutdown")
 
@@ -69,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     protected = [Depends(enforce_rate_limit)]
     app.include_router(requests.router, dependencies=protected)
     app.include_router(analytics.router, dependencies=protected)
+    app.include_router(stream.router, dependencies=protected)
     return app
 
 
