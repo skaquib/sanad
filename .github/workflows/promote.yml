@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo snap install yq
           yq -i '.image.tag = "${{ inputs.sha }}"' infra/argocd/envs/${{ inputs.environment }}/values.yaml
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: promote/${{ inputs.environment }}-${{ inputs.sha }}
           title: "deploy(${{ inputs.environment }}): ${{ inputs.sha }}"
