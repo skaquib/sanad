@@ -1,0 +1,46 @@
+# Release: push a tag like v1.4.0 → versioned images + Helm chart + offline air-gap bundle,
+# attached to a GitHub Release. The same bundle is what on-prem customers install.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_name }}
+      SOURCE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+      - uses: azure/setup-helm@v4
+      - uses: sigstore/cosign-installer@v3
+      - name: Install skopeo
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Retag the tested SHA images with the version (no rebuild, build once and ship many)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | skopeo login ghcr.io -u ${{ github.actor }} --password-stdin
+          for c in api worker web; do
+            skopeo copy --all docker://$SOURCE_REGISTRY/sanad-$c:${{ github.sha }} docker://$SOURCE_REGISTRY/sanad-$c:$VERSION
+            cosign sign --yes $SOURCE_REGISTRY/sanad-$c:$VERSION
+          done
+      - name: Build air-gap bundle
+        run: ./infra/airgap/build-bundle.sh
+      - name: Sign the bundle
+        run: cosign sign-blob --yes --bundle infra/airgap/dist/sanad-$VERSION-airgap.tar.gz.cosign.bundle infra/airgap/dist/sanad-$VERSION-airgap.tar.gz
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true # from Conventional Commit messages
+          files: |
+            infra/airgap/dist/*.tar.gz
+            infra/airgap/dist/*.sha256
+            infra/airgap/dist/*.cosign.bundle
+            infra/airgap/dist/sanad-*/chart/*.tgz

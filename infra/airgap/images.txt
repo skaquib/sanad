@@ -1,0 +1,10 @@
+# Every image the product needs, pinned. `${VERSION}` is replaced by build-bundle.sh.
+# Product images
+${SOURCE_REGISTRY}/sanad-api:${VERSION}
+${SOURCE_REGISTRY}/sanad-worker:${VERSION}
+${SOURCE_REGISTRY}/sanad-web:${VERSION}
+# Optional bundled dependencies (for small installs without their own Postgres/Redis/RabbitMQ/Keycloak)
+docker.io/library/postgres:16-alpine
+docker.io/library/redis:7-alpine
+docker.io/library/rabbitmq:4-management-alpine
+quay.io/keycloak/keycloak:26.0

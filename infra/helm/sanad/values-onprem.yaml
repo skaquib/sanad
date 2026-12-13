@@ -1,0 +1,33 @@
+# Baseline values for customer-managed, air-gapped installs. Ships inside the offline bundle.
+# The customer adds their own customer-values.yaml on top (hostnames, sizes, issuer URL).
+
+global:
+  environment: production
+  imageRegistry: registry.customer.local/sanad   # overwritten by install.sh --registry
+  imagePullSecrets: []                           # e.g. [{ name: customer-registry-creds }]
+
+config:
+  SANAD_OIDC_ISSUER: https://keycloak.customer.local/realms/sanad
+  # No telemetry leaves the customer network. Point at THEIR collector or disable.
+  SANAD_OTEL_ENABLED: "false"
+  SANAD_OTEL_ENDPOINT: ""
+
+api:
+  replicas: 2
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 2, targetCPUUtilizationPercentage: 70 }
+
+worker:
+  replicas: 2
+
+web:
+  replicas: 2
+  auth:
+    keycloakIssuer: https://keycloak.customer.local/realms/sanad
+
+ingress:
+  className: nginx            # customer may use OpenShift routes / Traefik: adjust
+  host: sanad.customer.local
+  tlsSecretName: sanad-tls    # customer's internal CA certificate
+
+serviceMonitor:
+  enabled: false              # enable if the customer runs the Prometheus Operator
