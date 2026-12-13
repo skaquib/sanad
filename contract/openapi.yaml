@@ -1,0 +1,453 @@
+openapi: 3.1.0
+info:
+  title: Sanad API
+  version: 1.0.0
+  description: |
+    Service-request and SLA analytics API.
+    Design-first contract: this file is reviewed in PRs **before** implementation.
+    The backend's contract test fails if any path/method here is not implemented.
+servers:
+  - url: http://localhost:8000
+    description: Local
+security:
+  - bearerAuth: []
+
+tags:
+  - name: health
+  - name: requests
+  - name: analytics
+  - name: stream
+
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      summary: Liveness probe (process is up)
+      operationId: healthz
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /readyz:
+    get:
+      tags: [health]
+      summary: Readiness probe (dependencies reachable)
+      operationId: readyz
+      security: []
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Not ready
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/requests:
+    get:
+      tags: [requests]
+      summary: List service requests (cursor paginated, newest first)
+      operationId: listRequests
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/Status" }
+          style: form
+          explode: true
+        - name: priority
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/Priority" }
+          style: form
+          explode: true
+        - name: category
+          in: query
+          schema: { $ref: "#/components/schemas/Category" }
+        - name: q
+          in: query
+          description: Free-text search on reference and title
+          schema: { type: string, maxLength: 100 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque cursor from the previous page's `next_cursor`
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRequestPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      tags: [requests]
+      summary: Create a service request
+      operationId: createRequest
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Client-generated UUID. Retries with the same key return the original response.
+          schema: { type: string, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRequestCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/requests/{request_id}:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    get:
+      tags: [requests]
+      summary: Get one request
+      operationId: getRequest
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [requests]
+      summary: Update fields (optimistic locking via `version`)
+      operationId: updateRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRequestUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/requests/{request_id}/transitions:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    post:
+      tags: [requests]
+      summary: Move a request to a new status (validated by the state machine)
+      operationId: transitionRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransitionRequest" }
+      responses:
+        "200":
+          description: Transitioned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/requests/{request_id}/events:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+    get:
+      tags: [requests]
+      summary: Audit timeline for a request
+      operationId: listRequestEvents
+      responses:
+        "200":
+          description: Events, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RequestEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/analytics/summary:
+    get:
+      tags: [analytics]
+      summary: Dashboard KPIs (cached for a few seconds)
+      operationId: getAnalyticsSummary
+      responses:
+        "200":
+          description: KPIs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalyticsSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/analytics/trend:
+    get:
+      tags: [analytics]
+      summary: Daily created / resolved / breached counts
+      operationId: getAnalyticsTrend
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 90, default: 30 }
+      responses:
+        "200":
+          description: Trend series
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalyticsTrend" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/stream:
+    get:
+      tags: [stream]
+      summary: Server-Sent Events stream of live request events for the caller's tenant
+      operationId: streamEvents
+      parameters:
+        - name: access_token
+          in: query
+          required: false
+          description: EventSource cannot set headers, so the token may be passed here.
+          schema: { type: string }
+      responses:
+        "200":
+          description: "`text/event-stream`; each event's data is a LiveEvent JSON object"
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/LiveEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    RequestId:
+      name: request_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Authenticated but lacks the required role
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Not found (or belongs to another tenant)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: Version conflict, invalid state transition, or idempotency key reuse
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    ValidationError:
+      description: Request body or parameters invalid
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limit exceeded; see Retry-After header
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Category:
+      type: string
+      enum: [permit, complaint, maintenance, inquiry]
+    Priority:
+      type: string
+      enum: [low, medium, high, critical]
+    Status:
+      type: string
+      enum: [new, assigned, in_progress, on_hold, resolved, closed, cancelled]
+
+    ServiceRequest:
+      type: object
+      required:
+        [id, reference, title, description, category, priority, status, requester_name,
+         requester_email, assignee_id, team, sla_due_at, sla_breached, resolved_at, version,
+         created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, examples: ["SR-2026-000123"] }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: "#/components/schemas/Category" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        status: { $ref: "#/components/schemas/Status" }
+        requester_name: { type: string }
+        requester_email: { type: string, format: email }
+        assignee_id: { type: [string, "null"] }
+        team: { type: [string, "null"] }
+        sla_due_at: { type: string, format: date-time }
+        sla_breached: { type: boolean }
+        resolved_at: { type: [string, "null"], format: date-time }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ServiceRequestCreate:
+      type: object
+      required: [title, category, priority, requester_name, requester_email]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 200 }
+        description: { type: string, maxLength: 5000, default: "" }
+        category: { $ref: "#/components/schemas/Category" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        requester_name: { type: string, minLength: 1, maxLength: 120 }
+        requester_email: { type: string, format: email }
+        team: { type: [string, "null"], maxLength: 80 }
+
+    ServiceRequestUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, description: Must equal the current version or 409 is returned }
+        title: { type: string, minLength: 3, maxLength: 200 }
+        description: { type: string, maxLength: 5000 }
+        priority: { $ref: "#/components/schemas/Priority" }
+        assignee_id: { type: [string, "null"] }
+        team: { type: [string, "null"], maxLength: 80 }
+
+    TransitionRequest:
+      type: object
+      required: [to_status, version]
+      properties:
+        to_status: { $ref: "#/components/schemas/Status" }
+        version: { type: integer }
+        note: { type: string, maxLength: 1000 }
+
+    ServiceRequestPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ServiceRequest" }
+        next_cursor: { type: [string, "null"] }
+
+    RequestEvent:
+      type: object
+      required: [id, event_type, actor, payload, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        event_type: { type: string, examples: ["request.created", "request.status_changed"] }
+        actor: { type: string }
+        payload: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+
+    AnalyticsSummary:
+      type: object
+      required: [total_open, by_status, by_priority, breached_open, at_risk_open, avg_resolution_hours, generated_at]
+      properties:
+        total_open: { type: integer }
+        by_status:
+          type: object
+          additionalProperties: { type: integer }
+        by_priority:
+          type: object
+          additionalProperties: { type: integer }
+        breached_open: { type: integer, description: Open requests past their SLA }
+        at_risk_open: { type: integer, description: Open requests due within 4 hours }
+        avg_resolution_hours: { type: [number, "null"] }
+        generated_at: { type: string, format: date-time }
+
+    TrendPoint:
+      type: object
+      required: [date, created, resolved, breached]
+      properties:
+        date: { type: string, format: date }
+        created: { type: integer }
+        resolved: { type: integer }
+        breached: { type: integer }
+
+    AnalyticsTrend:
+      type: object
+      required: [days, points]
+      properties:
+        days: { type: integer }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/TrendPoint" }
+
+    LiveEvent:
+      type: object
+      required: [event_type, request_id, reference, status, occurred_at]
+      properties:
+        event_type: { type: string }
+        request_id: { type: string, format: uuid }
+        reference: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        occurred_at: { type: string, format: date-time }
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, examples: ["ok"] }
+        checks:
+          type: object
+          additionalProperties: { type: string }
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status]
+      properties:
+        type: { type: string, examples: ["https://sanad.example/problems/version-conflict"] }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
