@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - name: Lint chart with every values file we ship
         run: |
           for v in infra/argocd/envs/staging/values.yaml infra/argocd/envs/prod/values.yaml \
