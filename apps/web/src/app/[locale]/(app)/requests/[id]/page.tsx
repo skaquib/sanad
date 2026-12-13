@@ -37,8 +37,13 @@ export default async function RequestDetailPage({
     [t("detail.fields.category"), t(`category.${request.category}`)],
     [
       t("detail.fields.requester"),
-      <span key="r">
-        {request.requester_name} (<bdi dir="ltr">{request.requester_email}</bdi>)
+      // Name and email on separate lines: mixing Latin text and brackets inside an Arabic
+      // paragraph makes the bidi algorithm move the brackets.
+      <span key="r" className="block">
+        <bdi>{request.requester_name}</bdi>
+        <span className="block text-xs text-ink-muted">
+          <bdi dir="ltr">{request.requester_email}</bdi>
+        </span>
       </span>,
     ],
     [t("detail.fields.assignee"), request.assignee_id ?? t("detail.unassigned")],
@@ -51,7 +56,7 @@ export default async function RequestDetailPage({
         <span aria-hidden="true" className="inline-block rtl:rotate-180">←</span> {t("detail.back")}
       </Link>
       <header>
-        <p className="font-mono text-sm text-ink-muted" dir="ltr">
+        <p className="font-mono text-sm text-ink-muted">
           <bdi>{request.reference}</bdi>
         </p>
         <h1 className="text-2xl font-bold">{request.title}</h1>
@@ -81,9 +86,9 @@ export default async function RequestDetailPage({
           <ol className="space-y-3 border-s border-line/50 ps-4">
             {events.map((e) => (
               <li key={e.id} className="text-sm">
-                <p className="font-medium">{e.event_type}</p>
+                <p className="font-medium"><bdi>{e.event_type}</bdi></p>
                 <p className="text-xs text-ink-muted">
-                  {e.actor} · <time dateTime={e.created_at}>{formatDateTime(e.created_at, locale)}</time>
+                  <bdi>{e.actor}</bdi> · <time dateTime={e.created_at}>{formatDateTime(e.created_at, locale)}</time>
                 </p>
               </li>
             ))}

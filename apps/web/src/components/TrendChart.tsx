@@ -15,7 +15,9 @@ import type { TrendPoint } from "@/lib/api/types";
 import { formatNumber, formatShortDate } from "@/lib/format";
 
 const HEIGHT = 260;
-const M = { top: 16, right: 16, bottom: 28, left: 40 };
+// In RTL the value axis sits on the right, so the margins swap sides.
+const MARGIN_LTR = { top: 16, right: 48, bottom: 28, left: 44 };
+const MARGIN_RTL = { top: 16, right: 44, bottom: 28, left: 48 };
 
 // Colour + dash pattern, so series are distinguishable without colour vision (WCAG 1.4.1).
 const SERIES = [
@@ -34,7 +36,10 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
   const titleId = useId();
   const descId = useId();
 
+  const M = rtl ? MARGIN_RTL : MARGIN_LTR;
+
   const chart = useMemo(() => {
+    const M = rtl ? MARGIN_RTL : MARGIN_LTR;
     const data = points.map((p) => ({ ...p, d: new Date(p.date) }));
     const innerW = width - M.left - M.right;
     const [d0, d1] = extent(data, (p) => p.d) as [Date, Date];
@@ -82,7 +87,12 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
             {chart.y.ticks(5).map((tick) => (
               <g key={tick} transform={`translate(0,${chart.y(tick)})`}>
                 <line x2={width - M.left - M.right} stroke="#e5e7eb" />
-                <text x={-8} dy="0.32em" textAnchor="end" className="fill-ink-muted text-[11px]">
+                <text
+                  x={rtl ? width - M.left - M.right + 8 : -8}
+                  dy="0.32em"
+                  textAnchor={rtl ? "start" : "end"}
+                  className="fill-ink-muted text-[11px]"
+                >
                   {formatNumber(tick, locale)}
                 </text>
               </g>

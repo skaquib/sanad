@@ -26,7 +26,7 @@ import { PriorityBadge, StatusBadge } from "./Badges";
 import { RequestFiltersBar } from "./RequestFiltersBar";
 
 const ROW_HEIGHT = 48;
-const GRID = "grid grid-cols-[9rem_minmax(12rem,1fr)_8rem_7rem_13rem]";
+const GRID = "grid grid-cols-[10rem_minmax(12rem,1fr)_8rem_7rem_17rem]";
 const PRIORITY_RANK = { low: 0, medium: 1, high: 2, critical: 3 } as const;
 
 export function RequestsTable() {
@@ -120,7 +120,7 @@ export function RequestsTable() {
         aria-label={t("title")}
         className="h-[600px] overflow-auto rounded-lg border border-line/40 bg-surface"
       >
-        <table className="grid w-full min-w-[52rem] text-sm" aria-rowcount={data.length + 1}>
+        <table className="grid w-full min-w-[56rem] text-sm" aria-rowcount={data.length + 1}>
           <thead className="sticky top-0 z-10 grid bg-canvas">
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id} className={GRID} aria-rowindex={1}>
